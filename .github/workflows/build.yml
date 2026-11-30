@@ -210,6 +210,11 @@ jobs:
         timeout-minutes: 10
         run: ./scripts/smoke_test_all.sh dist sdl
 
+      - name: Test unix sockets with gvproxy
+        if: ${{ !cancelled() && matrix.guest == 'x86_64' }}
+        timeout-minutes: 10
+        run: ./scripts/smoke_test_all.sh dist gvproxy
+
   release:
     name: Publish release
     needs: [build, smoke]
