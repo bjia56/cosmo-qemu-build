@@ -202,6 +202,8 @@ aarch64)
                 cat out.txt
                 fail "-accel hvf loads Hypervisor.framework"
             fi
+            # what the VM start made of it (the host may not allow one)
+            head -n 5 out.txt | sed 's/^/       hvf: /'
             pass "-accel hvf loads Hypervisor.framework and binds its functions"
         else
             grep -a -q "HVF is only available on macOS" out.txt \
