@@ -18,5 +18,7 @@ runs:
       run: |
         sudo apt-get update
         sudo apt-get install -y ninja-build cmake p7zip-full pkg-config zip bzip2 patch autoconf automake libtool libltdl-dev gperf \
-          qemu-user-static linux-libc-dev linux-libc-dev-arm64-cross
+          linux-libc-dev linux-libc-dev-arm64-cross
+        # newer Ubuntu releases fold qemu-user-static into qemu-user
+        sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user
         pipx install meson

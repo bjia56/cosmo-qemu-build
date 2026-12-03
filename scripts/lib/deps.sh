@@ -9,8 +9,11 @@ exe_wrapper_for() {
     elif [ "$1" = "x86_64" ]; then
         # APE files are started through sh
         echo "sh"
-    else
+    elif command -v "qemu-$1-static" >/dev/null 2>&1; then
         echo "qemu-$1-static"
+    else
+        # newer distributions only ship the dynamically linked qemu-user
+        echo "qemu-$1"
     fi
 }
 

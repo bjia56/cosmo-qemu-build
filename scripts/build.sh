@@ -182,8 +182,8 @@ for arch in $ARCHES; do
     command -v "${arch}-unknown-cosmo-cc" &>/dev/null || die "${arch}-unknown-cosmo-cc not found in PATH"
 done
 if [[ " ${ARCHES} " == *" aarch64 "* ]] && [ -z "${EXE_WRAPPER_aarch64:-}" ]; then
-    command -v qemu-aarch64-static &>/dev/null \
-        || die "qemu-aarch64-static not found in PATH (it runs the aarch64 configure-time probes;
+    { command -v qemu-aarch64-static || command -v qemu-aarch64; } &>/dev/null \
+        || die "qemu-aarch64-static (or qemu-aarch64) not found in PATH (it runs the aarch64 configure-time probes;
 or set EXE_WRAPPER_aarch64 to another wrapper)"
 fi
 case "${BUILD_STAGE}" in all|deps|qemu) ;; *) die "BUILD_STAGE must be all, deps or qemu (got '${BUILD_STAGE}')" ;; esac
