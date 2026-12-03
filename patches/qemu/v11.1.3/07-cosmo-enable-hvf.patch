@@ -187,3 +187,42 @@ diff --git a/target/arm/hvf/hvf.c b/target/arm/hvf/hvf.c
          FIELD_DP64_IDREG(&host_isar, ID_AA64PFR1, SME, 0);
      }
  
+diff --git a/accel/hvf/hvf-all.c b/accel/hvf/hvf-all.c
+--- a/accel/hvf/hvf-all.c
++++ b/accel/hvf/hvf-all.c
+@@ -219,6 +219,10 @@ static int hvf_accel_init(AccelState *as, MachineState *ms)
+             hvf_kernel_irqchip = kernel_irqchip_default;
+         }
+     }
++#ifdef __COSMOPOLITAN__
++    /* the in-kernel GIC (macOS 15) is not built: QEMU emulates the GIC */
++    hvf_kernel_irqchip = false;
++#endif
+ 
+     ret = hvf_arch_vm_create(ms, (uint32_t)pa_range);
+     if (ret == HV_DENIED) {
+@@ -255,6 +259,9 @@ static void hvf_set_kernel_irqchip(Object *obj, Visitor *v,
+         /* macOS 12 onwards exposes an HVF virtual APIC. */
+         error_setg(errp, "HVF: kernel irqchip is not currently implemented for x86.");
+         break;
++#elif defined(__COSMOPOLITAN__)
++        error_setg(errp, "HVF: kernel irqchip is not available in this build.");
++        break;
+ #else
+         hvf_kernel_irqchip = true;
+         break;
+diff --git a/hw/intc/meson.build b/hw/intc/meson.build
+--- a/hw/intc/meson.build
++++ b/hw/intc/meson.build
+@@ -46,7 +46,10 @@ arm_common_ss.add(when: 'CONFIG_ARM_GIC', if_true: files('arm_gicv3_cpuif_common
+ arm_common_ss.add(when: 'CONFIG_ARM_GICV3', if_true: files('arm_gicv3_cpuif.c'))
+ specific_ss.add(when: 'CONFIG_ARM_GIC_KVM', if_true: files('arm_gic_kvm.c'))
+ specific_ss.add(when: ['CONFIG_WHPX', 'CONFIG_ARM_GICV3'], if_true: files('arm_gicv3_whpx.c'))
+-specific_ss.add(when: ['CONFIG_HVF', 'CONFIG_ARM_GICV3'], if_true: files('arm_gicv3_hvf.c'))
++# the Cosmopolitan build has no hv_gic_*() register definitions: it uses QEMU's own GIC
++if host_os != 'cosmopolitan'
++  specific_ss.add(when: ['CONFIG_HVF', 'CONFIG_ARM_GICV3'], if_true: files('arm_gicv3_hvf.c'))
++endif
+ stub_ss.add(files('arm_gicv3_hvf_stub.c'))
+ specific_ss.add(when: 'CONFIG_ARM_GIC_KVM', if_true: files('arm_gicv3_kvm.c', 'arm_gicv3_its_kvm.c'))
+ arm_common_ss.add(when: 'CONFIG_ARM_V7M', if_true: files('armv7m_nvic.c'))
