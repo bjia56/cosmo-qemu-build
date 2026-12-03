@@ -246,7 +246,7 @@ ppc64)
         || fail "U-Boot on ppce500 (TCG)"
     pass "embedded U-Boot on ppce500 (TCG)"
 
-    run_guest "Board: Sam460ex" -machine sam460ex -accel tcg \
+    run_guest "Board: Sam460" -machine sam460ex -accel tcg \
         || fail "U-Boot on sam460ex (TCG)"
     pass "embedded U-Boot and device tree on sam460ex (TCG)"
     ;;
