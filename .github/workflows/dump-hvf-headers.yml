@@ -1,0 +1,37 @@
+name: Dump HVF headers
+
+# One-off: print the Hypervisor.framework headers of the runner's macOS SDK, so
+# compat/hvf can be checked against them. Not part of the build.
+on:
+  push:
+    branches: [ claude/hvf-header-dump ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: macos-latest
+    steps:
+      - name: SDK
+        run: |
+          sw_vers
+          xcrun --show-sdk-version
+          xcrun --show-sdk-path
+      - name: List headers
+        run: |
+          H="$(xcrun --show-sdk-path)/System/Library/Frameworks/Hypervisor.framework/Headers"
+          ls -l "$H"
+      - name: Dump headers
+        run: |
+          H="$(xcrun --show-sdk-path)/System/Library/Frameworks/Hypervisor.framework/Headers"
+          for f in "$H"/*.h; do
+            echo "=================== $(basename "$f")"
+            # comments carry no values: drop them to keep the log small
+            sed -e '/^[[:space:]]*\/\*/,/\*\//d' -e '/^[[:space:]]*\/\//d' -e '/^[[:space:]]*$/d' "$f"
+          done
+      - name: Symbols the framework exports
+        run: |
+          F="$(xcrun --show-sdk-path)/System/Library/Frameworks/Hypervisor.framework/Hypervisor.tbd"
+          grep -o "_hv_[a-z0-9_]*" "$F" | sort -u
