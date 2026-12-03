@@ -28,7 +28,7 @@
 #   EXE_WRAPPER_<arch>   command used to run <arch> test programs
 #   KERNEL_HEADERS_<arch> kernel header tree for <arch>
 #   QEMU_VERSION         QEMU tag to build; only versions with a directory in
-#                        patches/qemu/ are supported (default: v9.2.0)
+#                        patches/qemu/ are supported (default: v11.1.3)
 #   QEMU_REPO            QEMU git URL
 #   GLIB_REPO            glib git URL
 #   WHP_HEADERS_URL      where the Windows Hypervisor Platform headers are fetched
@@ -59,9 +59,9 @@ SYSTEM_TARGETS="${SYSTEM_TARGETS-${SUPPORTED_GUESTS}}"
 
 # The QEMU release to build: a tag from https://gitlab.com/qemu-project/qemu/-/tags
 # (patches/qemu/<tag> holds the changes for it)
-QEMU_VERSION="${QEMU_VERSION:-v9.2.0}"
+QEMU_VERSION="${QEMU_VERSION:-v11.1.3}"
 # Commits the tags resolve to (update together with the versions)
-QEMU_COMMIT="${QEMU_COMMIT:-ae35f033b874c627d81d51070187fbf55f0bf1a7}"
+QEMU_COMMIT="${QEMU_COMMIT:-005c61c0ef6f6ae615283440b4bb7be51b2c6ddd}"
 QEMU_REPO="${QEMU_REPO:-https://gitlab.com/qemu-project/qemu.git}"
 
 # Dependencies, built into the sysroot. Tarballs are verified by SHA-256.

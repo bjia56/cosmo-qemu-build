@@ -160,7 +160,7 @@ The guest architectures and the firmware each emulator embeds are listed in
 [`scripts/lib/guests.sh`](scripts/lib/guests.sh), which also says what else adding one involves; `SYSTEM_TARGETS=riscv64`
 builds a subset. Each host architecture's sysroot of dependencies is kept in `build/` and reused while
 its inputs are unchanged, so a later run fetches and patches the sources again but compiles only QEMU. Environment variables are documented at the top of [`scripts/build.sh`](scripts/build.sh). Only
-`QEMU_VERSION`s with a directory under [`patches/qemu/`](patches/qemu) work (currently `v9.2.0`).
+`QEMU_VERSION`s with a directory under [`patches/qemu/`](patches/qemu) work (currently `v11.1.3`).
 
 ## License
 

@@ -232,7 +232,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      # Tag is <upstream QEMU version>.<n>, e.g. v9.2.0.0. If a tag for this
+      # Tag is <upstream QEMU version>.<n>, e.g. v11.1.3.0. If a tag for this
       # version already points at HEAD, reuse it; otherwise bump n.
       - name: Compute version tag
         id: version

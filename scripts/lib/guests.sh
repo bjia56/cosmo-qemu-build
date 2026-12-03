@@ -15,7 +15,7 @@ guest_firmware_regex() {
         x86_64) echo '^(bios(-256k|-microvm)?\.bin|qboot\.rom|vgabios.*\.bin|kvmvapic\.bin|linuxboot(_dma)?\.bin|multiboot(_dma)?\.bin|pvh\.bin|sgabios\.bin|efi-.*\.rom|edk2-(x86_64|i386)-.*\.fd|edk2-licenses\.txt|firmware/.*(x86_64|i386).*\.json|keymaps/.+)$' ;;
         aarch64) echo '^(vgabios.*\.bin|efi-.*\.rom|edk2-aarch64-.*\.fd|edk2-licenses\.txt|firmware/.*aarch64.*\.json|keymaps/.+)$' ;;
         # OpenSBI is the default -bios of the virt machine; edk2 runs on top of it from pflash
-        # (QEMU 9.2 ships no firmware descriptor for it)
+        # (QEMU 9.2 shipped no firmware descriptor for it)
         riscv64) echo '^(opensbi-riscv64-generic-fw_dynamic\.bin|vgabios.*\.bin|efi-.*\.rom|edk2-riscv-.*\.fd|edk2-licenses\.txt|keymaps/.+)$' ;;
         # ppc64 also has every 32-bit board. OpenBIOS for the Macs (g3beige, mac99) with the Mac OS
         # VGA driver it hands on, SLOF and VOF for pseries, skiboot for powernv, VOF for pegasos2,

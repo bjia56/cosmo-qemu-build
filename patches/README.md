@@ -74,12 +74,11 @@ denied access when HVF is requested.
 edits to two lines of `apelink`'s header script (the build fails if they are not as expected).
 Change the loader's number when the loader changes, because a stored loader is reused as is.
 
-## `qemu/v11.1.3` (spike)
+## `qemu/v11.1.3`
 
-Same topics as `qemu/v9.2.0`, rebased onto QEMU 11.1.3; not yet the default `QEMU_VERSION`. Differences:
+Same topics as `qemu/v9.2.0`, rebased onto QEMU 11.1.3, the default `QEMU_VERSION`. Differences:
 
 - `13-cosmo-whpx-kick-out-of-hlt` is gone: upstream has its own `whpx_vcpu_kick_out_of_hlt()`.
 - `06-cosmo-enable-whpx` follows the move of the shared code to `accel/whpx/whpx-common.c` and `include/system/whpx-internal.h`.
 - `07-cosmo-enable-hvf` also binds the macOS 15 functions (`hv_gic_*`, EL2) optionally and maps `__builtin_available()` to their presence. SME stays off (`hvf_sme_stubs.h`) and is hidden from the host ID registers.
 - `17-cosmo-sdl2-dlopen` also wraps `SDL_GL_SetAttribute()`.
-- Build with `QEMU_VERSION=v11.1.3 QEMU_COMMIT=005c61c0ef6f6ae615283440b4bb7be51b2c6ddd`.
