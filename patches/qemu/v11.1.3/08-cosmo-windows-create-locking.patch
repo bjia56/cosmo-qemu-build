@@ -1,0 +1,28 @@
+diff --git a/block/file-posix.c b/block/file-posix.c
+--- a/block/file-posix.c
++++ b/block/file-posix.c
+@@ -23,6 +23,9 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#ifdef __COSMOPOLITAN__
++#include <cosmo.h>
++#endif
+ #include "qapi/error.h"
+ #include "qemu/cutils.h"
+ #include "qemu/error-report.h"
+@@ -3027,6 +3030,14 @@ raw_co_create(BlockdevCreateOptions *options, Error **errp)
+     }
+ 
+     /* Step two: Check that nobody else has taken conflicting locks */
++#ifdef __COSMOPOLITAN__
++    if (IsWindows()) {
++        /* Cosmopolitan's F_GETLK (LockFileEx) counts this fd's own locks as
++         * conflicts, so the check always fails; Windows QEMU does no image
++         * locking and locking=auto is already off here. */
++        result = 0;
++    } else
++#endif
+     result = raw_check_lock_bytes(fd, perm, shared, errp);
+     if (result < 0) {
+         error_append_hint(errp,

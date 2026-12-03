@@ -1,0 +1,15 @@
+diff --git a/util/qemu-thread-posix.c b/util/qemu-thread-posix.c
+--- a/util/qemu-thread-posix.c
++++ b/util/qemu-thread-posix.c
+@@ -437,6 +437,11 @@ void qemu_thread_create(QemuThread *thread, const char *name,
+         pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+     }
+ 
++#ifdef __COSMOPOLITAN__
++    /* default is 64 KiB; the VNC worker keeps a 100 KiB VncState on its stack */
++    pthread_attr_setstacksize(&attr, 2 * 1024 * 1024);
++#endif
++
+     /* Leave signal handling to the iothread.  */
+     sigfillset(&set);
+     /* Blocking the signals can result in undefined behaviour. */
