@@ -12,6 +12,9 @@ run_logged() {
     if ! "$@" >"${log}" 2>&1; then
         echo "Error: step '${name}' failed. Last lines of ${log}:" >&2
         tail -n 40 "${log}" >&2
+        # a failing compile is often buried under warnings: list the errors too
+        echo "--- errors in ${log}:" >&2
+        grep -E "error:|FAILED:|undefined reference|ld returned" "${log}" | head -n 20 | cut -c1-400 >&2 || true
         exit 1
     fi
 }
