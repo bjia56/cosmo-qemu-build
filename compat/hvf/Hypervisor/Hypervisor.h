@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 #include <stdint.h>
 
 typedef int32_t hv_return_t;
@@ -27,6 +28,20 @@ typedef uint64_t hv_memory_flags_t;
 typedef struct hv_vm_config_s *hv_vm_config_t;
 typedef struct hv_vcpu_config_s *hv_vcpu_config_t;
 typedef struct hv_gic_config_s *hv_gic_config_t;
+typedef struct hv_gic_state_s *hv_gic_state_t;
+typedef uint16_t hv_gic_distributor_reg_t;
+typedef uint32_t hv_gic_redistributor_reg_t;
+typedef uint16_t hv_gic_icc_reg_t;
+typedef uint16_t hv_gic_ich_reg_t;
+typedef uint16_t hv_gic_intid_t;
+typedef uint32_t hv_sme_z_reg_t;
+typedef uint32_t hv_sme_p_reg_t;
+typedef uint8_t hv_sme_zt0_uchar64_t[64];
+
+typedef struct {
+    bool streaming_sve_mode_enabled;
+    bool za_storage_enabled;
+} hv_vcpu_sme_state_t;
 
 #define HV_MEMORY_READ   (1ull << 0)
 #define HV_MEMORY_WRITE  (1ull << 1)
@@ -136,8 +151,7 @@ enum {
 };
 
 /*
- * Values of the SDK's hv_feature_reg_t (the SME ones come from QEMU's
- * hvf_sme_stubs.h). TODO: check the numbering against an SDK on macOS.
+ * Values of the SDK's hv_feature_reg_t (macOS SDK 26.5).
  */
 enum {
     HV_FEATURE_REG_ID_AA64DFR0_EL1 = 0,
@@ -149,9 +163,120 @@ enum {
     HV_FEATURE_REG_ID_AA64MMFR2_EL1 = 6,
     HV_FEATURE_REG_ID_AA64PFR0_EL1 = 7,
     HV_FEATURE_REG_ID_AA64PFR1_EL1 = 8,
+    HV_FEATURE_REG_CTR_EL0 = 9,
+    HV_FEATURE_REG_CLIDR_EL1 = 10,
+    HV_FEATURE_REG_DCZID_EL0 = 11,
+    HV_FEATURE_REG_ID_AA64SMFR0_EL1 = 12,
+    HV_FEATURE_REG_ID_AA64ZFR0_EL1 = 13,
 };
 
 #define HV_VCPU_DEFAULT 0
+
+/*
+ * In-kernel GIC (macOS 15): the register identifiers QEMU uses. The SDK's enums
+ * have more members; the redistributor ones are offsets within the GICR frames.
+ * The AP0R/AP1R registers are used as base + n.
+ */
+enum {
+    HV_GIC_INT_MAINTENANCE = 25,
+};
+enum {
+    HV_GIC_DISTRIBUTOR_REG_GICD_CTLR = 0x0000,
+    HV_GIC_DISTRIBUTOR_REG_GICD_TYPER = 0x0004,
+    HV_GIC_DISTRIBUTOR_REG_GICD_IGROUPR0 = 0x0080,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ISENABLER0 = 0x0100,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ICENABLER0 = 0x0180,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ISPENDR0 = 0x0200,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ICPENDR0 = 0x0280,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ISACTIVER0 = 0x0300,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ICACTIVER0 = 0x0380,
+    HV_GIC_DISTRIBUTOR_REG_GICD_IPRIORITYR0 = 0x0400,
+    HV_GIC_DISTRIBUTOR_REG_GICD_ICFGR0 = 0x0c00,
+    HV_GIC_DISTRIBUTOR_REG_GICD_IROUTER32 = 0x6100,
+};
+enum {
+    HV_GIC_REDISTRIBUTOR_REG_GICR_IGROUPR0 = 0x10080,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ISENABLER0 = 0x10100,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ICENABLER0 = 0x10180,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ISPENDR0 = 0x10200,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ICPENDR0 = 0x10280,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ISACTIVER0 = 0x10300,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ICACTIVER0 = 0x10380,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_IPRIORITYR0 = 0x10400,
+    HV_GIC_REDISTRIBUTOR_REG_GICR_ICFGR1 = 0x10c04,
+};
+enum {
+    HV_GIC_ICC_REG_PMR_EL1 = 0xc230,
+    HV_GIC_ICC_REG_BPR0_EL1 = 0xc643,
+    HV_GIC_ICC_REG_AP0R0_EL1 = 0xc644,
+    HV_GIC_ICC_REG_AP1R0_EL1 = 0xc648,
+    HV_GIC_ICC_REG_BPR1_EL1 = 0xc663,
+    HV_GIC_ICC_REG_CTLR_EL1 = 0xc664,
+    HV_GIC_ICC_REG_SRE_EL1 = 0xc665,
+    HV_GIC_ICC_REG_IGRPEN0_EL1 = 0xc666,
+    HV_GIC_ICC_REG_IGRPEN1_EL1 = 0xc667,
+};
+enum {
+    HV_GIC_ICH_REG_AP0R0_EL2 = 0xe640,
+    HV_GIC_ICH_REG_AP1R0_EL2 = 0xe648,
+    HV_GIC_ICH_REG_HCR_EL2 = 0xe658,
+    HV_GIC_ICH_REG_VMCR_EL2 = 0xe65f,
+    HV_GIC_ICH_REG_LR0_EL2 = 0xe660, /* LR0..LR15 are consecutive */
+};
+
+/* SME (macOS 15.2): the Z and P registers are numbered from 0 */
+enum {
+    HV_SME_Z_REG_0,
+    HV_SME_Z_REG_1,
+    HV_SME_Z_REG_2,
+    HV_SME_Z_REG_3,
+    HV_SME_Z_REG_4,
+    HV_SME_Z_REG_5,
+    HV_SME_Z_REG_6,
+    HV_SME_Z_REG_7,
+    HV_SME_Z_REG_8,
+    HV_SME_Z_REG_9,
+    HV_SME_Z_REG_10,
+    HV_SME_Z_REG_11,
+    HV_SME_Z_REG_12,
+    HV_SME_Z_REG_13,
+    HV_SME_Z_REG_14,
+    HV_SME_Z_REG_15,
+    HV_SME_Z_REG_16,
+    HV_SME_Z_REG_17,
+    HV_SME_Z_REG_18,
+    HV_SME_Z_REG_19,
+    HV_SME_Z_REG_20,
+    HV_SME_Z_REG_21,
+    HV_SME_Z_REG_22,
+    HV_SME_Z_REG_23,
+    HV_SME_Z_REG_24,
+    HV_SME_Z_REG_25,
+    HV_SME_Z_REG_26,
+    HV_SME_Z_REG_27,
+    HV_SME_Z_REG_28,
+    HV_SME_Z_REG_29,
+    HV_SME_Z_REG_30,
+    HV_SME_Z_REG_31,
+};
+enum {
+    HV_SME_P_REG_0,
+    HV_SME_P_REG_1,
+    HV_SME_P_REG_2,
+    HV_SME_P_REG_3,
+    HV_SME_P_REG_4,
+    HV_SME_P_REG_5,
+    HV_SME_P_REG_6,
+    HV_SME_P_REG_7,
+    HV_SME_P_REG_8,
+    HV_SME_P_REG_9,
+    HV_SME_P_REG_10,
+    HV_SME_P_REG_11,
+    HV_SME_P_REG_12,
+    HV_SME_P_REG_13,
+    HV_SME_P_REG_14,
+    HV_SME_P_REG_15,
+};
 #define HV_ILLEGAL_GUEST_STATE ((hv_return_t)0xfae94004)
 
 /* clang's availability attribute, used on the macOS 15.2 SME code */
@@ -193,21 +318,44 @@ enum {
     X(hv_return_t, hv_vcpu_config_get_feature_reg, (hv_vcpu_config_t config, hv_feature_reg_t feature_reg, uint64_t *value))
 
 /*
- * Functions that macOS 15 added (nested virtualization, the in-kernel GIC);
- * left NULL on older systems, where __builtin_available() is false.
+ * Functions added by macOS 15 (nested virtualization, the in-kernel GIC) and
+ * by macOS 15.2 (SME), resolved if present. X(return type, name, parameters,
+ * arguments). They are wrapped in functions rather than macros: QEMU defines
+ * function-like macros of the same names around some of them.
  */
-#define HVF_OPTIONAL_FUNCTIONS(X) \
-    X(hv_return_t, hv_vm_config_get_el2_supported, (bool *el2_supported)) \
-    X(hv_return_t, hv_vm_config_set_el2_enabled, (hv_vm_config_t config, bool el2_enabled)) \
-    X(hv_gic_config_t, hv_gic_config_create, (void)) \
-    X(hv_return_t, hv_gic_config_set_distributor_base, (hv_gic_config_t config, hv_ipa_t base)) \
-    X(hv_return_t, hv_gic_config_set_redistributor_base, (hv_gic_config_t config, hv_ipa_t base)) \
-    X(hv_return_t, hv_gic_create, (hv_gic_config_t config))
+#define HVF_MACOS15_FUNCTIONS(X) \
+    X(hv_return_t, hv_vm_config_get_el2_supported, (bool *el2_supported), (el2_supported)) \
+    X(hv_return_t, hv_vm_config_set_el2_enabled, (hv_vm_config_t config, bool el2_enabled), (config, el2_enabled)) \
+    X(hv_gic_config_t, hv_gic_config_create, (void), ()) \
+    X(hv_return_t, hv_gic_config_set_distributor_base, (hv_gic_config_t config, hv_ipa_t base), (config, base)) \
+    X(hv_return_t, hv_gic_config_set_redistributor_base, (hv_gic_config_t config, hv_ipa_t base), (config, base)) \
+    X(hv_return_t, hv_gic_create, (hv_gic_config_t config), (config)) \
+    X(hv_return_t, hv_gic_set_spi, (uint32_t intid, bool level), (intid, level)) \
+    X(hv_return_t, hv_gic_get_distributor_reg, (hv_gic_distributor_reg_t reg, uint64_t *value), (reg, value)) \
+    X(hv_return_t, hv_gic_set_distributor_reg, (hv_gic_distributor_reg_t reg, uint64_t value), (reg, value)) \
+    X(hv_return_t, hv_gic_get_redistributor_reg, (hv_vcpu_t vcpu, hv_gic_redistributor_reg_t reg, uint64_t *value), (vcpu, reg, value)) \
+    X(hv_return_t, hv_gic_set_redistributor_reg, (hv_vcpu_t vcpu, hv_gic_redistributor_reg_t reg, uint64_t value), (vcpu, reg, value)) \
+    X(hv_return_t, hv_gic_get_icc_reg, (hv_vcpu_t vcpu, hv_gic_icc_reg_t reg, uint64_t *value), (vcpu, reg, value)) \
+    X(hv_return_t, hv_gic_set_icc_reg, (hv_vcpu_t vcpu, hv_gic_icc_reg_t reg, uint64_t value), (vcpu, reg, value)) \
+    X(hv_return_t, hv_gic_get_ich_reg, (hv_vcpu_t vcpu, hv_gic_ich_reg_t reg, uint64_t *value), (vcpu, reg, value)) \
+    X(hv_return_t, hv_gic_set_ich_reg, (hv_vcpu_t vcpu, hv_gic_ich_reg_t reg, uint64_t value), (vcpu, reg, value)) \
+    X(hv_return_t, hv_gic_set_state, (const void *gic_state_data, size_t gic_state_size), (gic_state_data, gic_state_size)) \
+    X(hv_gic_state_t, hv_gic_state_create, (void), ()) \
+    X(hv_return_t, hv_gic_state_get_size, (hv_gic_state_t state, size_t *gic_state_size), (state, gic_state_size)) \
+    X(hv_return_t, hv_gic_state_get_data, (hv_gic_state_t state, void *gic_state_data), (state, gic_state_data))
 
-typedef struct mach_timebase_info {
-    uint32_t numer;
-    uint32_t denom;
-} mach_timebase_info_data_t;
+#define HVF_MACOS15_2_FUNCTIONS(X) \
+    X(hv_return_t, hv_sme_config_get_max_svl_bytes, (size_t *value), (value)) \
+    X(hv_return_t, hv_vcpu_get_sme_state, (hv_vcpu_t vcpu, hv_vcpu_sme_state_t *sme_state), (vcpu, sme_state)) \
+    X(hv_return_t, hv_vcpu_set_sme_state, (hv_vcpu_t vcpu, const hv_vcpu_sme_state_t *sme_state), (vcpu, sme_state)) \
+    X(hv_return_t, hv_vcpu_get_sme_z_reg, (hv_vcpu_t vcpu, hv_sme_z_reg_t reg, uint8_t *value, size_t length), (vcpu, reg, value, length)) \
+    X(hv_return_t, hv_vcpu_set_sme_z_reg, (hv_vcpu_t vcpu, hv_sme_z_reg_t reg, const uint8_t *value, size_t length), (vcpu, reg, value, length)) \
+    X(hv_return_t, hv_vcpu_get_sme_p_reg, (hv_vcpu_t vcpu, hv_sme_p_reg_t reg, uint8_t *value, size_t length), (vcpu, reg, value, length)) \
+    X(hv_return_t, hv_vcpu_set_sme_p_reg, (hv_vcpu_t vcpu, hv_sme_p_reg_t reg, const uint8_t *value, size_t length), (vcpu, reg, value, length)) \
+    X(hv_return_t, hv_vcpu_get_sme_za_reg, (hv_vcpu_t vcpu, uint8_t *value, size_t length), (vcpu, value, length)) \
+    X(hv_return_t, hv_vcpu_set_sme_za_reg, (hv_vcpu_t vcpu, const uint8_t *value, size_t length), (vcpu, value, length)) \
+    X(hv_return_t, hv_vcpu_get_sme_zt0_reg, (hv_vcpu_t vcpu, hv_sme_zt0_uchar64_t *value), (vcpu, value)) \
+    X(hv_return_t, hv_vcpu_set_sme_zt0_reg, (hv_vcpu_t vcpu, const hv_sme_zt0_uchar64_t *value), (vcpu, value))
 
 /* Functions from libSystem that the accelerator also uses */
 #define HVF_SYSTEM_FUNCTIONS(X) \
@@ -217,10 +365,14 @@ typedef struct mach_timebase_info {
 
 struct HVFDispatch {
     bool loaded;
-    bool macos15; /* the HVF_OPTIONAL_FUNCTIONS are present */
+    bool macos15;   /* the HVF_MACOS15_FUNCTIONS are present */
+    bool macos15_2; /* the HVF_MACOS15_2_FUNCTIONS are present */
 #define HVF_MEMBER(ret, name, args) ret (*name) args;
     HVF_FUNCTIONS(HVF_MEMBER)
-    HVF_OPTIONAL_FUNCTIONS(HVF_MEMBER)
+#define HVF_MEMBER4(ret, name, params, args) ret (*name) params;
+    HVF_MACOS15_FUNCTIONS(HVF_MEMBER4)
+    HVF_MACOS15_2_FUNCTIONS(HVF_MEMBER4)
+#undef HVF_MEMBER4
     HVF_SYSTEM_FUNCTIONS(HVF_MEMBER)
 #undef HVF_MEMBER
 };
@@ -266,14 +418,19 @@ static inline struct HVFDispatch *hvf_fns(void)
 #define hv_vcpu_set_vtimer_mask (hvf_fns()->hv_vcpu_set_vtimer_mask)
 #define hv_vcpu_set_vtimer_offset (hvf_fns()->hv_vcpu_set_vtimer_offset)
 #define hv_vcpu_get_exec_time (hvf_fns()->hv_vcpu_get_exec_time)
-#define hv_vm_config_get_el2_supported (hvf_fns()->hv_vm_config_get_el2_supported)
-#define hv_vm_config_set_el2_enabled (hvf_fns()->hv_vm_config_set_el2_enabled)
-#define hv_gic_config_create (hvf_fns()->hv_gic_config_create)
-#define hv_gic_config_set_distributor_base (hvf_fns()->hv_gic_config_set_distributor_base)
-#define hv_gic_config_set_redistributor_base (hvf_fns()->hv_gic_config_set_redistributor_base)
-#define hv_gic_create (hvf_fns()->hv_gic_create)
-/* QEMU's "if (__builtin_available(macOS 15.0, *))": the run-time check */
-#define __builtin_available(...) (hvf_fns()->macos15)
+/* wrappers for the functions macOS 15 and 15.2 added */
+#define HVF_WRAP(ret, name, params, args) \
+    static inline ret name params { return hvf_fns()->name args; }
+HVF_MACOS15_FUNCTIONS(HVF_WRAP)
+HVF_MACOS15_2_FUNCTIONS(HVF_WRAP)
+#undef HVF_WRAP
+
+/* QEMU's "if (__builtin_available(macOS 15.2, *))": the run-time check */
+static inline bool hvf_available(const char *spec)
+{
+    return strstr(spec, "15.2") ? hvf_fns()->macos15_2 : hvf_fns()->macos15;
+}
+#define __builtin_available(...) hvf_available(#__VA_ARGS__)
 #define hv_vcpu_config_create (hvf_fns()->hv_vcpu_config_create)
 #define hv_vcpu_config_get_feature_reg (hvf_fns()->hv_vcpu_config_get_feature_reg)
 #define mach_absolute_time (hvf_fns()->mach_absolute_time)

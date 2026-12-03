@@ -80,5 +80,5 @@ Same topics as `qemu/v9.2.0`, rebased onto QEMU 11.1.3, the default `QEMU_VERSIO
 
 - `13-cosmo-whpx-kick-out-of-hlt` is gone: upstream has its own `whpx_vcpu_kick_out_of_hlt()`.
 - `06-cosmo-enable-whpx` follows the move of the shared code to `accel/whpx/whpx-common.c` and `include/system/whpx-internal.h`.
-- `07-cosmo-enable-hvf` also binds the macOS 15 functions (`hv_gic_*`, EL2) optionally and maps `__builtin_available()` to their presence. The in-kernel GIC (`hw/intc/arm_gicv3_hvf.c`, macOS 15) is not built and `kernel-irqchip` stays off, so QEMU emulates the GIC as it does on macOS 14 and earlier. SME stays off (`hvf_sme_stubs.h`) and is hidden from the host ID registers.
+- `07-cosmo-enable-hvf` also binds the macOS 15 (nested virtualization, in-kernel GIC) and 15.2 (SME) functions when the framework has them, and maps `__builtin_available()` to that. The in-kernel GIC and SME are therefore built as upstream has them; `compat/hvf` declares what they use.
 - `17-cosmo-sdl2-dlopen` also wraps `SDL_GL_SetAttribute()`.
