@@ -81,23 +81,34 @@ stage_whp_headers() {
 #
 # Apple's own headers need clang and Darwin headers, so compat/hvf provides the
 # subset QEMU uses. The system register identifiers are generated from QEMU's
-# hvf_sreg_match table (target/arm/hvf/hvf.c).
+# HVF system register table (target/arm/hvf/sysreg.c.inc).
 stage_hvf_headers() {
     local S=$1
     mkdir -p "${S}/include/hvf"
     cp -r "${PROJECT_ROOT}"/compat/hvf/. "${S}/include/hvf/"
-    python3 - "${SRC_DIR}/qemu/target/arm/hvf/hvf.c" "${S}/include/hvf/Hypervisor/hvf-sysregs.h" <<'PYEOF'
+    # newer QEMU keeps the table in sysreg.c.inc, older QEMU in hvf.c itself
+    local sysregs="${SRC_DIR}/qemu/target/arm/hvf/sysreg.c.inc"
+    [ -f "${sysregs}" ] || sysregs="${SRC_DIR}/qemu/target/arm/hvf/hvf.c"
+    python3 - "${sysregs}" "${S}/include/hvf/Hypervisor/hvf-sysregs.h" <<'PYEOF'
 import re, sys
 src = open(sys.argv[1]).read()
 regs = {}
+# DEF_SYSREG*(HV_SYS_REG_x, op0, op1, crn, crm, op2) in sysreg.c.inc
+for m in re.finditer(r'^DEF_SYSREG\w*\(\s*(HV_SYS_REG_[A-Z0-9_]+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\)', src, re.M):
+    name = m.group(1)
+    op0, op1, crn, crm, op2 = map(int, m.groups()[1:])
+    regs[name] = (op0 << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2
+# { HV_SYS_REG_x, HVF_SYSREG(crn, crm, op0, op1, op2) } in the older hvf.c
 for m in re.finditer(r'\{\s*(HV_SYS_REG_[A-Z0-9_]+),\s*HVF_SYSREG\(\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\)', src):
     name = m.group(1)
     crn, crm, op0, op1, op2 = map(int, m.groups()[1:])
     regs[name] = (op0 << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2
+# hvf.c #defines this one itself for older SDKs
+regs.pop("HV_SYS_REG_MDCR_EL2", None)
 if not regs:
     sys.exit("no system registers found in " + sys.argv[1])
 with open(sys.argv[2], "w") as f:
-    f.write("/* Generated from QEMU's hvf_sreg_match table: op0<<14 | op1<<11 | CRn<<7 | CRm<<3 | op2 */\nenum {\n")
+    f.write("/* Generated from QEMU's HVF system register table: op0<<14 | op1<<11 | CRn<<7 | CRm<<3 | op2 */\nenum {\n")
     for name in sorted(regs):
         f.write("    %s = 0x%x,\n" % (name, regs[name]))
     f.write("};\n")
