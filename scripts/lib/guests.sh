@@ -20,7 +20,7 @@ guest_firmware_regex() {
         # ppc64 also has every 32-bit board. OpenBIOS for the Macs (g3beige, mac99) with the Mac OS
         # VGA driver it hands on, SLOF and VOF for pseries, skiboot for powernv, VOF for pegasos2,
         # U-Boot for ppce500 and sam460ex, device trees for bamboo and sam460ex
-        ppc64) echo '^(openbios-ppc|qemu_vga\.ndrv|slof\.bin|skiboot\.lid|vof(-nvram)?\.bin|u-boot\.e500|u-boot-sam460-.*\.bin|(bamboo|canyonlands)\.dtb|vgabios.*\.bin|efi-.*\.rom|keymaps/.+)$' ;;
+        ppc64) echo '^(openbios-ppc|qemu_vga\.ndrv|slof\.bin|skiboot\.lid|vof(-nvram)?\.bin|u-boot\.e500|u-boot-sam460(-.*)?\.bin|(bamboo|canyonlands)\.dtb|vgabios.*\.bin|efi-.*\.rom|keymaps/.+)$' ;;
         *) return 1 ;;
     esac
 }
