@@ -94,7 +94,8 @@ import re, sys
 src = open(sys.argv[1]).read()
 regs = {}
 # DEF_SYSREG*(HV_SYS_REG_x, op0, op1, crn, crm, op2) in sysreg.c.inc
-for m in re.finditer(r'^DEF_SYSREG\w*\(\s*(HV_SYS_REG_[A-Z0-9_]+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\)', src, re.M):
+# (DEF_SYSREG_15_02 are the SME registers, which QEMU's hvf_sme_stubs.h declares itself)
+for m in re.finditer(r'^DEF_SYSREG(?:_EL2|_VGIC|_VGIC_EL2)?\(\s*(HV_SYS_REG_[A-Z0-9_]+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\)', src, re.M):
     name = m.group(1)
     op0, op1, crn, crm, op2 = map(int, m.groups()[1:])
     regs[name] = (op0 << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2
