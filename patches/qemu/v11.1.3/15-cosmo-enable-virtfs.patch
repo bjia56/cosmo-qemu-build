@@ -535,8 +535,7 @@ diff --git a/meson.build b/meson.build
 +             error_message: 'virtio-9p (virtfs) requires Linux, macOS, FreeBSD or Cosmopolitan') \
      .require(host_os != 'darwin' or cc.has_function('pthread_fchdir_np'),
               error_message: 'virtio-9p (virtfs) on macOS requires the presence of pthread_fchdir_np') \
--    .require(host_os != 'linux' or libattr.found(),
-+    .require(host_os not in ['linux', 'cosmopolitan'] or libattr.found(),
+     .require(host_os != 'linux' or libattr.found(),
               error_message: 'virtio-9p (virtfs) on Linux requires libattr-devel') \
      .disable_auto_if(not have_tools and not have_system) \
      .allowed()

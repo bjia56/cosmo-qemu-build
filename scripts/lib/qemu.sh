@@ -51,6 +51,10 @@ build_qemu() {
         system_flags=(--disable-system --disable-slirp --disable-seccomp --disable-virtfs --disable-vnc --disable-vnc-jpeg --disable-sdl)
     fi
 
+    # glusterfs support was removed from newer QEMU (the option no longer exists)
+    local gluster_flag=""
+    ! grep -q -- '--disable-glusterfs' "${SRC_DIR}/qemu/scripts/meson-buildoptions.sh" || gluster_flag="--disable-glusterfs"
+
     #  --prefix=/zip, --disable-relocatable: data files come from the embedded zip, not relative to the executable
     #  --enable-stack-protector: the compiler shims add the global canary (see compat/ssp)
     #  --with-coroutine=ucontext: the sigaltstack backend deadlocks under cosmo
@@ -73,7 +77,7 @@ build_qemu() {
         --disable-curl --enable-gnutls --enable-nettle --disable-gcrypt \
         --enable-zstd --enable-bzip2 --disable-fuse \
         --disable-attr --disable-libnfs --disable-libssh \
-        --disable-rbd --disable-glusterfs --disable-capstone
+        --disable-rbd ${gluster_flag} --disable-capstone
 
     # keep set: ninja's regeneration after a meson.build change would otherwise pick up host libraries
     export PKG_CONFIG_PATH="${S}/lib/pkgconfig" PKG_CONFIG_LIBDIR="${S}/lib/pkgconfig"
