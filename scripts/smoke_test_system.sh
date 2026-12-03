@@ -185,6 +185,30 @@ aarch64)
     else
         echo "skip - KVM boot test (no usable /dev/kvm)"
     fi
+
+    # HVF is only in the aarch64 slice. It loads Hypervisor.framework at accelerator
+    # init, binding every hv_*() function: a symbol missing from the framework, or a
+    # failure to load it, must be reported as such. Whether the VM then starts depends
+    # on the host (no entitlement, or a virtual machine without nested virtualization).
+    if [ "$host_arch" = "aarch64" ]; then
+        echo "$accels" | grep -q '^hvf$' || fail "-accel help lists hvf (aarch64 slice)"
+        : > out.txt
+        $QEMU -machine virt -cpu host -accel hvf -display none -monitor none -parallel none -S > out.txt 2>&1 &
+        pid=$!
+        sleep 5
+        stop_pid $pid
+        if [ "$(uname -s)" = "Darwin" ]; then
+            if grep -a -q -E "not found in Hypervisor.framework|cannot load Hypervisor|cannot load libSystem|cannot create a call thunk|used before it was loaded|only available on macOS" out.txt; then
+                cat out.txt
+                fail "-accel hvf loads Hypervisor.framework"
+            fi
+            pass "-accel hvf loads Hypervisor.framework and binds its functions"
+        else
+            grep -a -q "HVF is only available on macOS" out.txt \
+                || { cat out.txt; fail "-accel hvf reports a clear error on a non-macOS host"; }
+            pass "-accel hvf fails cleanly on a non-macOS host"
+        fi
+    fi
     ;;
 riscv64)
     MACHINE_ARGS="-machine virt -accel tcg"
