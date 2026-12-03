@@ -204,9 +204,15 @@ enum {
     X(hv_return_t, hv_gic_config_set_redistributor_base, (hv_gic_config_t config, hv_ipa_t base)) \
     X(hv_return_t, hv_gic_create, (hv_gic_config_t config))
 
+typedef struct mach_timebase_info {
+    uint32_t numer;
+    uint32_t denom;
+} mach_timebase_info_data_t;
+
 /* Functions from libSystem that the accelerator also uses */
 #define HVF_SYSTEM_FUNCTIONS(X) \
     X(uint64_t, mach_absolute_time, (void)) \
+    X(int, mach_timebase_info, (mach_timebase_info_data_t *info)) \
     X(void, os_release, (void *object))
 
 struct HVFDispatch {
@@ -271,6 +277,7 @@ static inline struct HVFDispatch *hvf_fns(void)
 #define hv_vcpu_config_create (hvf_fns()->hv_vcpu_config_create)
 #define hv_vcpu_config_get_feature_reg (hvf_fns()->hv_vcpu_config_get_feature_reg)
 #define mach_absolute_time (hvf_fns()->mach_absolute_time)
+#define mach_timebase_info (hvf_fns()->mach_timebase_info)
 #define os_release (hvf_fns()->os_release)
 #endif /* HVF_NO_REDIRECT */
 
