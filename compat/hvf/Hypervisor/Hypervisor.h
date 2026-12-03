@@ -357,6 +357,11 @@ enum {
     X(hv_return_t, hv_vcpu_get_sme_zt0_reg, (hv_vcpu_t vcpu, hv_sme_zt0_uchar64_t *value), (vcpu, value)) \
     X(hv_return_t, hv_vcpu_set_sme_zt0_reg, (hv_vcpu_t vcpu, const hv_sme_zt0_uchar64_t *value), (vcpu, value))
 
+typedef struct mach_timebase_info {
+    uint32_t numer;
+    uint32_t denom;
+} mach_timebase_info_data_t;
+
 /* Functions from libSystem that the accelerator also uses */
 #define HVF_SYSTEM_FUNCTIONS(X) \
     X(uint64_t, mach_absolute_time, (void)) \
