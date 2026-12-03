@@ -61,7 +61,7 @@ SYSTEM_TARGETS="${SYSTEM_TARGETS-${SUPPORTED_GUESTS}}"
 # (patches/qemu/<tag> holds the changes for it)
 QEMU_VERSION="${QEMU_VERSION:-v9.2.0}"
 # Commits the tags resolve to (update together with the versions)
-QEMU_COMMIT="ae35f033b874c627d81d51070187fbf55f0bf1a7"
+QEMU_COMMIT="${QEMU_COMMIT:-ae35f033b874c627d81d51070187fbf55f0bf1a7}"
 QEMU_REPO="${QEMU_REPO:-https://gitlab.com/qemu-project/qemu.git}"
 
 # Dependencies, built into the sysroot. Tarballs are verified by SHA-256.

@@ -1,0 +1,591 @@
+diff --git a/accel/whpx/whpx-common.c b/accel/whpx/whpx-common.c
+--- a/accel/whpx/whpx-common.c
++++ b/accel/whpx/whpx-common.c
+@@ -25,7 +25,9 @@
+ #include "qapi/qapi-visit-common.h"
+ #include "migration/blocker.h"
+ #include "accel/accel-cpu-target.h"
++#ifndef __COSMOPOLITAN__
+ #include <winerror.h>
++#endif
+ 
+ #include "system/whpx-internal.h"
+ #include "system/whpx-accel-ops.h"
+@@ -35,6 +37,30 @@
+ #include <winhvplatform.h>
+ #include <winhvplatformdefs.h>
+ 
++#ifdef __COSMOPOLITAN__
++/* Entry points go through cosmo_dltramp() (System V); callbacks stay CALLBACK (ms_abi) as Windows calls them. */
++#include <cosmo.h>
++#include <dlfcn.h>
++
++typedef void *HMODULE;
++
++static HMODULE cosmo_load_library(const char *name)
++{
++    return IsWindows() ? cosmo_dlopen(name, RTLD_NOW) : NULL;
++}
++
++/* cosmo_dltramp() would wrap NULL, and callers test for it */
++static void *cosmo_get_proc(HMODULE lib, const char *name)
++{
++    void *fn = cosmo_dlsym(lib, name);
++    return fn ? cosmo_dltramp(fn) : NULL;
++}
++
++#define LoadLibrary(name) cosmo_load_library(name)
++#define GetProcAddress(lib, name) cosmo_get_proc(lib, name)
++#define FreeLibrary(lib) cosmo_dlclose(lib)
++#endif
++
+ bool whpx_allowed;
+ bool whpx_irqchip_in_kernel;
+ static bool whp_dispatch_initialized;
+@@ -62,7 +88,7 @@ void whpx_get_reg(CPUState *cpu, WHV_REGISTER_NAME reg, WHV_REGISTER_VALUE* val)
+          &reg, 1, val);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get register %08x, hr=%08lx", reg, hr);
++        error_report("WHPX: Failed to get register %08x, hr=%08x", reg, hr);
+     }
+ }
+ 
+@@ -74,7 +100,7 @@ void whpx_set_reg(CPUState *cpu, WHV_REGISTER_NAME reg, WHV_REGISTER_VALUE val)
+          &reg, 1, &val);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set register %08x, hr=%08lx", reg, hr);
++        error_report("WHPX: Failed to set register %08x, hr=%08x", reg, hr);
+     }
+ }
+ 
+@@ -161,7 +187,7 @@ int whpx_first_vcpu_starting(CPUState *cpu)
+     hr = whpx_set_exception_exit_bitmap(exception_mask);
+     if (!SUCCEEDED(hr)) {
+         error_report("WHPX: Failed to update exception exit mask,"
+-                     "hr=%08lx.", hr);
++                     "hr=%08x.", hr);
+         return 1;
+     }
+     return 0;
+@@ -578,6 +604,13 @@ bool init_whp_dispatch(void)
+         return true;
+     }
+ 
++#ifdef __COSMOPOLITAN__
++    if (!IsWindows()) {
++        error_report("WHPX is only available when running on Windows");
++        return false;
++    }
++#endif
++
+     if (!load_whp_dispatch_fns(&hWinHvPlatform, WINHV_PLATFORM_FNS_DEFAULT)) {
+         goto error;
+     }
+diff --git a/include/system/whpx-internal.h b/include/system/whpx-internal.h
+--- a/include/system/whpx-internal.h
++++ b/include/system/whpx-internal.h
+@@ -2,7 +2,12 @@
+ #ifndef SYSTEM_WHPX_INTERNAL_H
+ #define SYSTEM_WHPX_INTERNAL_H
+ 
++#ifdef __COSMOPOLITAN__
++/* compat/whp */
++#include <minwindef.h>
++#else
+ #include <windows.h>
++#endif
+ #include <winhvplatform.h>
+ #include "hw/i386/apic.h"
+ #include "exec/vaddr.h"
+@@ -56,10 +61,11 @@ struct whpx_state {
+ extern struct whpx_state whpx_global;
+ void whpx_apic_get(APICCommonState *s);
+ 
+-#define WHV_E_UNKNOWN_CAPABILITY 0x80370300L
++/* HRESULT is 32 bits: an "L" constant would be a positive 64-bit long on LP64 */
++#define WHV_E_UNKNOWN_CAPABILITY ((HRESULT)0x80370300)
+ 
+ /* This should eventually come from the Windows SDK */
+-#define WHV_E_UNKNOWN_PROPERTY 0x80370302
++#define WHV_E_UNKNOWN_PROPERTY ((HRESULT)0x80370302)
+ 
+ #define LIST_WINHVPLATFORM_FUNCTIONS(X) \
+   X(HRESULT, WHvGetCapability, (WHV_CAPABILITY_CODE CapabilityCode, VOID* CapabilityBuffer, UINT32 CapabilityBufferSizeInBytes, UINT32* WrittenSizeInBytes)) \
+diff --git a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -887,7 +887,8 @@ if get_option('mshv').allowed() and host_os == 'linux'
+   accelerators += 'CONFIG_MSHV'
+ endif
+ 
+-if get_option('whpx').allowed() and host_os == 'windows'
++if get_option('whpx').allowed() and (host_os == 'windows' or \
++    (host_os == 'cosmopolitan' and cpu == 'x86_64'))
+   if cpu == 'i386'
+     if get_option('whpx').enabled()
+      error('WHPX requires 64-bit host')
+diff --git a/target/i386/whpx/whpx-all.c b/target/i386/whpx/whpx-all.c
+--- a/target/i386/whpx/whpx-all.c
++++ b/target/i386/whpx/whpx-all.c
+@@ -34,7 +34,9 @@
+ #include "migration/blocker.h"
+ #include "host-cpu.h"
+ #include "accel/accel-cpu-target.h"
++#ifndef __COSMOPOLITAN__
+ #include <winerror.h>
++#endif
+ 
+ #include "system/whpx-internal.h"
+ #include "system/whpx-accel-ops.h"
+@@ -356,7 +358,7 @@ static void whpx_set_xcrs(CPUState *cpu)
+     hr = whp_dispatch.WHvSetVirtualProcessorRegisters(
+         whpx->partition, cpu->cpu_index, &xcr0_name, 1, &xcr0);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set register xcr0, hr=%08lx", hr);
++        error_report("WHPX: Failed to set register xcr0, hr=%08x", hr);
+     }
+ }
+ 
+@@ -381,7 +383,7 @@ static int whpx_set_tsc(CPUState *cpu)
+          */
+         hr = whp_dispatch.WHvSuspendPartitionTime(whpx->partition);
+         if (FAILED(hr)) {
+-            warn_report("WHPX: Failed to suspend partition, hr=%08lx", hr);
++            warn_report("WHPX: Failed to suspend partition, hr=%08x", hr);
+         }
+     }
+ 
+@@ -389,7 +391,7 @@ static int whpx_set_tsc(CPUState *cpu)
+     hr = whp_dispatch.WHvSetVirtualProcessorRegisters(
+         whpx->partition, cpu->cpu_index, &tsc_reg, 1, &tsc_val);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set TSC, hr=%08lx", hr);
++        error_report("WHPX: Failed to set TSC, hr=%08x", hr);
+         return -1;
+     }
+ 
+@@ -442,7 +444,7 @@ static int whpx_set_xsave_state(const CPUState *cpu)
+ 
+     qemu_vfree(xsavec_buf);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get virtual processor context, hr=%08lx",
++        error_report("WHPX: Failed to get virtual processor context, hr=%08x",
+                      hr);
+     }
+ 
+@@ -508,7 +510,7 @@ static void whpx_set_legacy_fp_registers(CPUState *cpu, WHPXStateLevel level)
+         &vcxt.values[0]);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set virtual processor context, hr=%08lx",
++        error_report("WHPX: Failed to set virtual processor context, hr=%08x",
+                      hr);
+     }
+ }
+@@ -655,7 +657,7 @@ void whpx_set_registers(CPUState *cpu, WHPXStateLevel level)
+         &vcxt.values[0]);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set virtual processor context, hr=%08lx",
++        error_report("WHPX: Failed to set virtual processor context, hr=%08x",
+                      hr);
+     }
+ 
+@@ -676,7 +678,7 @@ static int whpx_get_tsc(CPUState *cpu)
+     hr = whp_dispatch.WHvGetVirtualProcessorRegisters(
+         whpx->partition, cpu->cpu_index, &tsc_reg, 1, &tsc_val);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get TSC, hr=%08lx", hr);
++        error_report("WHPX: Failed to get TSC, hr=%08x", hr);
+         return -1;
+     }
+ 
+@@ -700,7 +702,7 @@ static void whpx_get_xcrs(CPUState *cpu)
+     hr = whp_dispatch.WHvGetVirtualProcessorRegisters(
+         whpx->partition, cpu->cpu_index, &xcr0_name, 1, &xcr0);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get register xcr0, hr=%08lx", hr);
++        error_report("WHPX: Failed to get register xcr0, hr=%08x", hr);
+         return;
+     }
+ 
+@@ -726,7 +728,7 @@ static void whpx_get_registers_for_vmexit(CPUState *cpu, WHPXStateLevel level)
+         RTL_NUMBER_OF(whpx_register_names_for_vmexit),
+         &vcxt.values[0]);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get virtual processor context, hr=%08lx",
++        error_report("WHPX: Failed to get virtual processor context, hr=%08x",
+                      hr);
+     }
+ 
+@@ -768,7 +770,7 @@ static void whpx_get_legacy_fp_registers(CPUState *cpu, WHPXStateLevel level)
+         &vcxt.values[0]);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get virtual processor context, hr=%08lx",
++        error_report("WHPX: Failed to get virtual processor context, hr=%08x",
+                      hr);
+     }
+ 
+@@ -882,7 +884,7 @@ void whpx_get_registers(CPUState *cpu, WHPXStateLevel level)
+         RTL_NUMBER_OF(whpx_register_names),
+         &vcxt.values[0]);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get virtual processor context, hr=%08lx",
++        error_report("WHPX: Failed to get virtual processor context, hr=%08x",
+                      hr);
+     }
+ 
+@@ -1523,7 +1525,7 @@ HRESULT whpx_set_exception_exit_bitmap(UINT64 exceptions)
+             &prop,
+             sizeof(WHV_PARTITION_PROPERTY));
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to enable extended VM exits, hr=%08lx", hr);
++        error_report("WHPX: Failed to enable extended VM exits, hr=%08x", hr);
+         return hr;
+     }
+ 
+@@ -1539,7 +1541,7 @@ HRESULT whpx_set_exception_exit_bitmap(UINT64 exceptions)
+     if (SUCCEEDED(hr)) {
+         whpx->exception_exit_bitmap = exceptions;
+     } else {
+-        error_report("WHPX: Failed to set exception exit bitmap, hr=%08lx", hr);
++        error_report("WHPX: Failed to set exception exit bitmap, hr=%08x", hr);
+     }
+ 
+     return hr;
+@@ -1573,7 +1575,7 @@ static HRESULT whpx_vcpu_configure_single_stepping(CPUState *cpu,
+         &reg_value);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get rflags, hr=%08lx", hr);
++        error_report("WHPX: Failed to get rflags, hr=%08x", hr);
+         return hr;
+     }
+ 
+@@ -1601,7 +1603,7 @@ static HRESULT whpx_vcpu_configure_single_stepping(CPUState *cpu,
+ 
+     if (FAILED(hr)) {
+         error_report("WHPX: Failed to set rflags,"
+-            " hr=%08lx",
++            " hr=%08x",
+             hr);
+         return hr;
+     }
+@@ -1621,7 +1623,7 @@ static HRESULT whpx_vcpu_configure_single_stepping(CPUState *cpu,
+ 
+     if (FAILED(hr)) {
+         error_report("WHPX: Failed to set InterruptState,"
+-            " hr=%08lx",
++            " hr=%08x",
+             hr);
+         return hr;
+     }
+@@ -1644,7 +1646,7 @@ static HRESULT whpx_vcpu_configure_single_stepping(CPUState *cpu,
+ 
+         if (FAILED(hr)) {
+             error_report("WHPX: Failed to get pending debug exceptions,"
+-                         "hr=%08lx", hr);
++                         "hr=%08x", hr);
+             return hr;
+         }
+ 
+@@ -1660,7 +1662,7 @@ static HRESULT whpx_vcpu_configure_single_stepping(CPUState *cpu,
+ 
+             if (FAILED(hr)) {
+                 error_report("WHPX: Failed to clear pending debug exceptions,"
+-                             "hr=%08lx", hr);
++                             "hr=%08x", hr);
+              return hr;
+             }
+         }
+@@ -1918,7 +1920,7 @@ static vaddr whpx_vcpu_get_pc(CPUState *cpu, bool exit_context_valid)
+             &reg_value);
+ 
+         if (FAILED(hr)) {
+-            error_report("WHPX: Failed to get PC, hr=%08lx", hr);
++            error_report("WHPX: Failed to get PC, hr=%08x", hr);
+             return 0;
+         }
+ 
+@@ -2108,7 +2110,7 @@ static void whpx_vcpu_pre_run(CPUState *cpu)
+             reg_names, reg_count, reg_values);
+         if (FAILED(hr)) {
+             error_report("WHPX: Failed to set interrupt state registers,"
+-                         " hr=%08lx, InterruptPriority=%i", hr, irr >> 4);
++                         " hr=%08x, InterruptPriority=%i", hr, irr >> 4);
+         }
+     }
+ }
+@@ -2257,7 +2259,7 @@ int whpx_vcpu_run(CPUState *cpu)
+             1UL << WHvX64ExceptionTypeDebugTrapOrFault);
+         if (!SUCCEEDED(hr)) {
+             error_report("WHPX: Failed to update exception exit mask, "
+-                         "hr=%08lx.", hr);
++                         "hr=%08x.", hr);
+             return 1;
+         }
+ 
+@@ -2300,7 +2302,7 @@ int whpx_vcpu_run(CPUState *cpu)
+ 
+         if (FAILED(hr)) {
+             error_report("WHPX: Failed to exec a virtual processor,"
+-                         " hr=%08lx", hr);
++                         " hr=%08x", hr);
+             ret = -1;
+             break;
+         }
+@@ -2498,7 +2500,7 @@ int whpx_vcpu_run(CPUState *cpu)
+ 
+             if (FAILED(hr)) {
+                 error_report("WHPX: Failed to set MsrAccess state "
+-                             " registers, hr=%08lx", hr);
++                             " registers, hr=%08x", hr);
+             }
+             ret = 0;
+             break;
+@@ -2644,7 +2646,7 @@ int whpx_vcpu_run(CPUState *cpu)
+ 
+             if (FAILED(hr)) {
+                 error_report("WHPX: Failed to set CpuidAccess state "
+-                             " registers, hr=%08lx", hr);
++                             " registers, hr=%08x", hr);
+             }
+             ret = 0;
+             break;
+@@ -2775,7 +2777,7 @@ int whpx_init_vcpu(CPUState *cpu)
+         whpx->partition, cpu->cpu_index, 0);
+     if (FAILED(hr)) {
+         error_report("WHPX: Failed to create a virtual processor,"
+-                     " hr=%08lx", hr);
++                     " hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+@@ -2797,7 +2799,7 @@ int whpx_init_vcpu(CPUState *cpu)
+                 NULL);
+         if (hr != WHV_E_UNKNOWN_CAPABILITY) {
+             if (FAILED(hr)) {
+-                printf("WHPX: Failed to query tsc frequency, hr=0x%08lx\n", hr);
++                printf("WHPX: Failed to query tsc frequency, hr=0x%08x\n", hr);
+             } else {
+                 env->tsc_khz = freq / 1000; /* Hz to KHz */
+             }
+@@ -2809,7 +2811,7 @@ int whpx_init_vcpu(CPUState *cpu)
+         WHvCapabilityCodeInterruptClockFrequency, &freq, sizeof(freq), NULL);
+     if (hr != WHV_E_UNKNOWN_CAPABILITY) {
+         if (FAILED(hr)) {
+-            printf("WHPX: Failed to query apic bus frequency hr=0x%08lx\n", hr);
++            printf("WHPX: Failed to query apic bus frequency hr=0x%08x\n", hr);
+         } else {
+             env->apic_bus_freq = freq;
+         }
+@@ -3072,7 +3074,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+         WHvCapabilityCodeHypervisorPresent, &whpx_cap,
+         sizeof(whpx_cap), &whpx_cap_size);
+     if (FAILED(hr) || !whpx_cap.HypervisorPresent) {
+-        error_report("WHPX: No accelerator found, hr=%08lx", hr);
++        error_report("WHPX: No accelerator found, hr=%08x", hr);
+         ret = -ENOSPC;
+         goto error;
+     }
+@@ -3080,14 +3082,14 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+     hr = whp_dispatch.WHvGetCapability(
+         WHvCapabilityCodeFeatures, &features, sizeof(features), NULL);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to query capabilities, hr=%08lx", hr);
++        error_report("WHPX: Failed to query capabilities, hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+ 
+     hr = whp_dispatch.WHvCreatePartition(&whpx->partition);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to create partition, hr=%08lx", hr);
++        error_report("WHPX: Failed to create partition, hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+@@ -3108,7 +3110,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+      * specific error code.
+      */
+     if (FAILED(hr) && hr != WHV_E_UNKNOWN_PROPERTY) {
+-        error_report("WHPX: Failed to query XSAVE capability, hr=%08lx", hr);
++        error_report("WHPX: Failed to query XSAVE capability, hr=%08x", hr);
+     }
+ 
+     memset(&prop, 0, sizeof(WHV_PARTITION_PROPERTY));
+@@ -3121,7 +3123,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+ 
+     if (FAILED(hr)) {
+         error_report("WHPX: Failed to set partition processor count to %u,"
+-                     " hr=%08lx", prop.ProcessorCount, hr);
++                     " hr=%08x", prop.ProcessorCount, hr);
+         ret = -EINVAL;
+         goto error;
+     }
+@@ -3139,7 +3141,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+      */
+     if (FAILED(hr)) {
+         warn_report("WHPX: Failed to get performance "
+-                    "monitoring features, hr=%08lx", hr);
++                    "monitoring features, hr=%08x", hr);
+         is_modern_os = false;
+     } else {
+         hr = whp_dispatch.WHvSetPartitionProperty(
+@@ -3149,7 +3151,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+                 sizeof(WHV_PROCESSOR_PERFMON_FEATURES));
+         if (FAILED(hr)) {
+             error_report("WHPX: Failed to set performance "
+-                         "monitoring features, hr=%08lx", hr);
++                         "monitoring features, hr=%08x", hr);
+             ret = -EINVAL;
+             goto error;
+         }
+@@ -3178,7 +3180,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+             &mode,
+             sizeof(mode));
+         if (FAILED(hr)) {
+-            error_report("WHPX: Failed to enable kernel irqchip hr=%08lx", hr);
++            error_report("WHPX: Failed to enable kernel irqchip hr=%08x", hr);
+             if (whpx->kernel_irqchip_required) {
+                 error_report("WHPX: kernel irqchip requested, but unavailable");
+                 ret = -EINVAL;
+@@ -3197,7 +3199,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+         WHvCapabilityCodeProcessorFeaturesBanks, &processor_features,
+         sizeof(WHV_PROCESSOR_FEATURES_BANKS), &whpx_cap_size);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to get processor features, hr=%08lx", hr);
++        error_report("WHPX: Failed to get processor features, hr=%08x", hr);
+         ret = -ENOSPC;
+         goto error;
+     }
+@@ -3214,7 +3216,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+             &prop,
+             sizeof(WHV_PARTITION_PROPERTY));
+             if (FAILED(hr)) {
+-                error_report("WHPX: Failed to enable nested virtualization, hr=%08lx", hr);
++                error_report("WHPX: Failed to enable nested virtualization, hr=%08x", hr);
+                 ret = -EINVAL;
+                 goto error;
+         }
+@@ -3241,7 +3243,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+             &prop,
+             sizeof(WHV_PARTITION_PROPERTY));
+         if (FAILED(hr)) {
+-            error_report("WHPX: failed to unset separate security domain, hr=%08lx", hr);
++            error_report("WHPX: failed to unset separate security domain, hr=%08x", hr);
+             /* Some old Windows 10 releases didn't have this, so not fatal*/
+         }
+     }
+@@ -3252,7 +3254,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+             &processor_features,
+             sizeof(WHV_PROCESSOR_FEATURES_BANKS));
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set processor features, hr=%08lx", hr);
++        error_report("WHPX: Failed to set processor features, hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+@@ -3296,7 +3298,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+                 &synthetic_features,
+                 sizeof(WHV_SYNTHETIC_PROCESSOR_FEATURES_BANKS));
+         if (FAILED(hr)) {
+-            error_report("WHPX: Failed to set synthetic features, hr=%08lx", hr);
++            error_report("WHPX: Failed to set synthetic features, hr=%08x", hr);
+             ret = -EINVAL;
+             goto error;
+         }
+@@ -3316,7 +3318,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+             &prop,
+             sizeof(WHV_PARTITION_PROPERTY));
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set MSR exit bitmap, hr=%08lx", hr);
++        error_report("WHPX: Failed to set MSR exit bitmap, hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+@@ -3328,7 +3330,7 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+         RTL_NUMBER_OF(cpuidExitList) * sizeof(UINT32));
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set partition CpuidExitList hr=%08lx",
++        error_report("WHPX: Failed to set partition CpuidExitList hr=%08x",
+                      hr);
+         ret = -EINVAL;
+         goto error;
+@@ -3342,14 +3344,14 @@ int whpx_accel_init(AccelState *as, MachineState *ms)
+     hr = whpx_set_exception_exit_bitmap(0);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set exception exit bitmap, hr=%08lx", hr);
++        error_report("WHPX: Failed to set exception exit bitmap, hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+ 
+     hr = whp_dispatch.WHvSetupPartition(whpx->partition);
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to setup partition, hr=%08lx", hr);
++        error_report("WHPX: Failed to setup partition, hr=%08x", hr);
+         ret = -EINVAL;
+         goto error;
+     }
+diff --git a/target/i386/whpx/whpx-apic.c b/target/i386/whpx/whpx-apic.c
+--- a/target/i386/whpx/whpx-apic.c
++++ b/target/i386/whpx/whpx-apic.c
+@@ -178,7 +178,7 @@ static void whpx_put_apic_base(CPUState *cpu, uint64_t val)
+              &reg_value);
+ 
+     if (FAILED(hr)) {
+-        error_report("WHPX: Failed to set MSR APIC base, hr=%08lx", hr);
++        error_report("WHPX: Failed to set MSR APIC base, hr=%08x", hr);
+     }
+ }
+ 
+@@ -213,7 +213,7 @@ static void whpx_apic_put(CPUState *cs, run_on_cpu_data data)
+         sizeof(kapic));
+     if (FAILED(hr)) {
+         fprintf(stderr,
+-            "WHvSetVirtualProcessorInterruptControllerState failed: %08lx\n",
++            "WHvSetVirtualProcessorInterruptControllerState failed: %08x\n",
+              hr);
+ 
+         abort();
+@@ -233,7 +233,7 @@ void whpx_apic_get(APICCommonState *s)
+         NULL);
+     if (FAILED(hr)) {
+         fprintf(stderr,
+-            "WHvSetVirtualProcessorInterruptControllerState failed: %08lx\n",
++            "WHvSetVirtualProcessorInterruptControllerState failed: %08x\n",
+             hr);
+ 
+         abort();
+@@ -266,6 +266,13 @@ static void whpx_send_msi(MSIMessage *msg)
+         return;
+     }
+ 
++#ifdef __COSMOPOLITAN__
++    /* a fixed interrupt below vector 16 makes WHP fail fast (0xC0000409) */
++    if (delivery == 0 && vector < 16) {
++        return;
++    }
++#endif
++
+     WHV_INTERRUPT_CONTROL interrupt = {
+         /* Values correspond to delivery modes */
+         .Type = delivery,
+@@ -283,8 +290,9 @@ static void whpx_send_msi(MSIMessage *msg)
+                      &interrupt, sizeof(interrupt));
+     if (FAILED(hr)) {
+         fprintf(stderr, "whpx: injection failed, MSI (%llx, %x) delivery: %d, "
+-                "dest_mode: %d, trigger mode: %d, vector: %d, lost (%08lx)\n",
+-                addr, data, delivery, dest_mode, trigger_mode, vector, hr);
++                "dest_mode: %d, trigger mode: %d, vector: %d, lost (%08x)\n",
++                (unsigned long long)addr, data, delivery, dest_mode, trigger_mode,
++                vector, hr);
+     }
+ }
+ 
