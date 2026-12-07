@@ -9,8 +9,11 @@ exe_wrapper_for() {
     elif [ "$1" = "x86_64" ]; then
         # APE files are started through sh
         echo "sh"
-    else
+    elif command -v "qemu-$1-static" >/dev/null 2>&1 || ! command -v "qemu-$1" >/dev/null 2>&1; then
         echo "qemu-$1-static"
+    else
+        # newer Debian and Ubuntu ship the user-mode emulators as qemu-user, without the -static names
+        echo "qemu-$1"
     fi
 }
 

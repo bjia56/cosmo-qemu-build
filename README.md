@@ -143,8 +143,8 @@ executable bit: `chmod +x qemu-*.com`, or run `sh ./qemu-img.com`. License texts
 
 Linux with bash 4+. Requires [cosmocc](https://cosmo.zip/pub/cosmocc/) with
 `assimilate`, `apelink` and `fixupobj` (4.0.2; the macOS loader patch is written for that release), plus `git`, `curl`, `tar`, `sed`, `make`, `patch`, `zip`, `bzip2`, `ninja`, `pkg-config`,
-`python3`, `cmake`, `gperf`, `objdump`, `7z`, `unzip`, `sha256sum`, `meson` (>= 1.5, for example from `pipx install meson`), `qemu-aarch64-static`
-(to run aarch64 configure-time probes) and the Linux kernel headers for each host architecture
+`python3`, `cmake`, `gperf`, `objdump`, `7z`, `unzip`, `sha256sum`, `meson` (>= 1.5, for example from `pipx install meson`), `qemu-aarch64-static` or `qemu-aarch64`
+(from `qemu-user`; to run aarch64 configure-time probes) and the Linux kernel headers for each host architecture
 (`linux-libc-dev` and `linux-libc-dev-arm64-cross` on Debian/Ubuntu):
 
 ```bash
