@@ -215,6 +215,15 @@ riscv64)
     unset MSYS2_ARG_CONV_EXCL
     pass "edk2-riscv firmware from the embedded zip (TCG)"
     ;;
+loongarch64)
+    MACHINE_ARGS="-machine virt -cpu la464 -accel tcg"
+    GPU_ARGS="-device virtio-gpu-pci"
+    # -bios resolves through QEMU's data directory, i.e. the embedded /zip
+    run_guest "UEFI|EDK II|Tianocore|BdsDxe" -machine virt -cpu la464 -accel tcg \
+        -bios edk2-loongarch64-code.fd \
+        || fail "edk2 firmware from embedded data directory"
+    pass "edk2-loongarch64 firmware from embedded data directory (TCG)"
+    ;;
 ppc64)
     MACHINE_ARGS="-machine pseries -m 512 -accel tcg"
     GPU_ARGS="-vga std"

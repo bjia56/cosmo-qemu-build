@@ -10,6 +10,7 @@ runs on Linux, macOS and Windows, on x86_64 and aarch64.
 | `qemu-system-x86_64.com` | x86_64 system emulator, firmware (SeaBIOS, edk2, ...) embedded. |
 | `qemu-system-aarch64.com` | aarch64 system emulator, edk2 firmware embedded. |
 | `qemu-system-riscv64.com` | riscv64 system emulator (TCG only), OpenSBI and edk2 firmware embedded. |
+| `qemu-system-loongarch64.com` | LoongArch64 system emulator (TCG only), `virt` machine, edk2 firmware embedded. |
 | `qemu-system-ppc64.com` | PowerPC system emulator (TCG only), 32- and 64-bit: Power Macintosh (`mac99`, `g3beige`), `pseries`, `powernv`, `pegasos2`, `sam460ex`, `ppce500` and more; OpenBIOS, SLOF, skiboot, U-Boot and VOF embedded. |
 
 ## Acceleration
@@ -24,7 +25,7 @@ The system emulators choose an accelerator at run time, and TCG (software emulat
 
 Use `-machine accel=kvm:tcg` (or `whpx:tcg`, `hvf:tcg`) to try an accelerator and fall back to TCG.
 
-Guests without a hardware accelerator (riscv64, ppc64) always use TCG.
+Guests without a hardware accelerator (riscv64, loongarch64, ppc64) always use TCG.
 
 CI builds on Linux, one job per emulator, then runs the smoke tests for each emulator on native runners: Linux
 x86_64 and aarch64, macOS arm64 and Windows x86_64, and all of them must pass for a release. A WHPX guest boots
