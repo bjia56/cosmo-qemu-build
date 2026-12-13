@@ -1,0 +1,14 @@
+diff --git a/glib/gmain.c b/glib/gmain.c
+index 3010b79..4a6ffc1 100644
+--- a/glib/gmain.c
++++ b/glib/gmain.c
+@@ -4574,7 +4574,8 @@ g_main_context_poll_unlocked (GMainContext *context,
+ #endif
+       poll_func = context->poll_func;
+ 
+-#if defined(HAVE_PPOLL) && defined(HAVE_POLL)
++/* cosmopolitan: this ppoll() fast path would skip the G_IO_* to POLL* translation in g_poll() */
++#if defined(HAVE_PPOLL) && defined(HAVE_POLL) && !defined(__COSMOPOLITAN__)
+       if (poll_func == g_poll)
+         {
+           struct timespec spec;

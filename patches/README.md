@@ -10,6 +10,7 @@ emulators.
 | Patch | Purpose |
 | --- | --- |
 | `01-cosmo-portability` | `O_NONBLOCK`, `POLL*` and `AF_*`/`MSG_*` are run-time values: drop the compile-time `O_NONBLOCK` assertion, fall back to Linux constants for `glibconfig.h`, and translate `G_IO_*` to and from `POLL*` around `poll()` (they differ on Windows). |
+| `02-cosmo-gmain-poll-translation` | `g_main_context_poll_unlocked()` calls `ppoll()` directly when the poll function is the default `g_poll`, which skipped the translation of `01`: a `GMainContext` run by glib itself (the monitor I/O thread, so QMP) never saw its descriptors ready on Windows (the main loop polls through QEMU's own translated `qemu_poll_ns()`). The fast path is disabled. |
 
 ## `libseccomp/2.6.0`
 
@@ -52,6 +53,7 @@ emulators.
 | `20-cosmo-sandbox-spawn-deny` | `-sandbox on,spawn=deny` on Windows and macOS, where there is no seccomp (`system/cosmo-sandbox.c`): a Seatbelt profile, or the child-process mitigation policy. Every other switch is refused (see the README). |
 | `21-cosmo-sdl2-software-renderer` | On Windows `-display sdl` selects SDL's software renderer: QEMU picks no render driver, so SDL used Direct3D, and the GPU driver's own caught C++ exceptions are fatal under Cosmopolitan (the window flashes and the process dies; OpenGL fails the same way). `SDL_RENDER_DRIVER` in the environment overrides it. |
 | `22-cosmo-ram-discard` | `ram_block_discard_range()`, which backs virtio-balloon (inflate and free page reporting), calls `madvise(MADV_DONTNEED)`. That fails with `EINVAL` on Windows (Cosmopolitan has no `MADV_DONTNEED` there) and on macOS only moves pages to the inactive queue. Private anonymous RAM is discarded through `cosmo_ram_discard()` (`util/cosmo-discard.c`) instead: `DiscardVirtualMemory()` on Windows (loaded with `cosmo_dlopen`, pages stay committed and read back undefined, not zero) and `MADV_FREE` on macOS (frees the pages at once, they read back zero). Shared and file-backed RAM keep the old calls. |
+| `24-cosmo-windows-unix-no-fd-pass` | Cosmopolitan's Windows `recvmsg()`/`sendmsg()` return `EINVAL` for any call with ancillary data. QEMU marks every unix socket as able to pass file descriptors (`#ifndef WIN32` is true here), so the chardev's first read on a unix socket failed and dropped the connection (QMP over `unix:` sent its greeting, then reset). On Windows the feature is no longer set, as in native Windows QEMU. |
 
 ### Building system emulators
 

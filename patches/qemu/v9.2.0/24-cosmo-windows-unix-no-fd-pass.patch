@@ -1,0 +1,47 @@
+diff --git a/io/channel-socket.c b/io/channel-socket.c
+index 608bcf0..be54230 100644
+--- a/io/channel-socket.c
++++ b/io/channel-socket.c
+@@ -18,6 +18,24 @@
+  */
+ 
+ #include "qemu/osdep.h"
++
++#ifdef __COSMOPOLITAN__
++#include <cosmo.h>
++/*
++ * Cosmopolitan's recvmsg()/sendmsg() fail with EINVAL on Windows when given
++ * ancillary data, so unix sockets cannot pass file descriptors there (as in
++ * native Windows QEMU). Without this, every read on a unix chardev failed.
++ */
++static inline bool cosmo_unix_fd_pass(void)
++{
++    return !IsWindows();
++}
++#else
++static inline bool cosmo_unix_fd_pass(void)
++{
++    return true;
++}
++#endif
+ #include "qapi/error.h"
+ #include "qapi/qapi-visit-sockets.h"
+ #include "qemu/module.h"
+@@ -114,7 +132,7 @@ qio_channel_socket_set_fd(QIOChannelSocket *sioc,
+     }
+ 
+ #ifndef WIN32
+-    if (sioc->localAddr.ss_family == AF_UNIX) {
++    if (sioc->localAddr.ss_family == AF_UNIX && cosmo_unix_fd_pass()) {
+         QIOChannel *ioc = QIO_CHANNEL(sioc);
+         qio_channel_set_feature(ioc, QIO_CHANNEL_FEATURE_FD_PASS);
+     }
+@@ -404,7 +422,7 @@ qio_channel_socket_accept(QIOChannelSocket *ioc,
+     }
+ 
+ #ifndef WIN32
+-    if (cioc->localAddr.ss_family == AF_UNIX) {
++    if (cioc->localAddr.ss_family == AF_UNIX && cosmo_unix_fd_pass()) {
+         QIOChannel *ioc_local = QIO_CHANNEL(cioc);
+         qio_channel_set_feature(ioc_local, QIO_CHANNEL_FEATURE_FD_PASS);
+     }
